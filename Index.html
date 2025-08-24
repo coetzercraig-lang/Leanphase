@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Lean Phase App — Ultimate</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0ea5e9">
+  <link rel="icon" href="icon-192.png">
+  <style>/* (styles omitted here for brevity — use the exact app HTML you already opened earlier) */</style>
+</head>
+<body>
+  <div id="root"></div>
+  <!-- Your full LeanPhaseApp_Ultimate HTML/JS content goes here.
+       Use the exact single-file app I gave you earlier. 
+       If you don’t have it handy, tell me and I’ll repost it in full. -->
+  <script>
+// (paste the full app JS from the Ultimate version here — the same file you’ve been using)
+  </script>
+
+  <!-- Service worker registration (required for “Install” + offline) -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(console.error);
+      });
+    }
+  </script>
+</body>
+</html>
