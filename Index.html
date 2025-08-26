@@ -7,15 +7,590 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0ea5e9">
   <link rel="icon" href="icon-192.png">
-  <style>/* (styles omitted here for brevity — use the exact app HTML you already opened earlier) */</style>
+  <style>
+    :root{
+      --bg:#f6f7fb; --fg:#0f172a; --muted:#475569; --card:#fff; --border:#e2e8f0;
+      --accent:#0ea5e9; --shadow:0 10px 20px rgba(2,8,23,.06);
+      --ok:#dcfce7; --okfg:#166534; --warn:#fff3cd; --warnfg:#92400e; --info:#dbeafe; --infofg:#1e40af;
+    }
+    .dark{
+      --bg:#0b1220; --fg:#e5e7eb; --muted:#93a2b8; --card:#0f172a; --border:#1f2a3b;
+      --accent:#38bdf8; --shadow:0 10px 20px rgba(0,0,0,.4);
+      --ok:#0a2f16; --okfg:#86efac; --warn:#3b2f0a; --warnfg:#fde68a; --info:#0a243b; --infofg:#93c5fd;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+    .container{max-width:1100px;margin:0 auto;padding:20px}
+    .h1{font-size:28px;font-weight:800;margin:0 0 6px}.sub{color:var(--muted);margin:0 0 16px}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .btn{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
+    .btn.secondary{background:#e2e8f0;color:#0f172a}.dark .btn.secondary{background:#1f2a3b;color:#e5e7eb}
+    .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--fg)}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:16px;margin-bottom:12px}
+    .grid{display:grid;gap:16px}.grid-2{grid-template-columns:1fr}@media(min-width:900px){.grid-2{grid-template-columns:1fr 1fr}}
+    .row{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}@media(min-width:900px){.row{grid-template-columns:repeat(6,1fr)}}
+    .label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+    .input,textarea,select{width:100%;border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:14px;background:transparent;color:var(--fg)}
+    .input::placeholder,textarea::placeholder{color:var(--muted)}
+    .small{font-size:12px;color:var(--muted)}.kv{display:flex;gap:14px;font-size:14px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
+    .badge{padding:4px 8px;border-radius:999px;font-size:12px;background:#e2e8f0;display:inline-flex;align-items:center}
+    .badge.ok{background:var(--ok);color:var(--okfg)}.badge.warn{background:var(--warn);color:var(--warnfg)}.badge.info{background:var(--info);color:var(--infofg)}
+    .schedule{width:100%;border-collapse:collapse}.schedule th,.schedule td{border:1px solid var(--border);padding:10px;text-align:left}.schedule th{background:#0f172a;color:#fff}.dark .schedule th{background:#111827}
+    .wgrid{display:grid;gap:12px}@media(min-width:1100px){.wgrid{grid-template-columns:repeat(2,1fr)}}
+    .ex{border:1px solid var(--border);padding:12px;border-radius:12px;margin:10px 0}
+    .exhead{display:flex;gap:10px;align-items:center;justify-content:space-between}
+    .exname{font-weight:700}.pill{font-size:11px;background:#e2e8f0;border-radius:999px;padding:3px 8px;margin-left:6px}
+    .exgrid{display:grid;gap:8px;grid-template-columns:1fr}@media(min-width:800px){.exgrid{grid-template-columns:2fr 1fr}}
+    .checks{display:flex;gap:6px;flex-wrap:wrap}
+    .timer{display:flex;gap:6px;align-items:center;margin-top:6px}
+    .link{font-size:12px}
+    .sessionhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .switch{margin-left:auto}
+    .ring{height:12px;background:linear-gradient(90deg,#22c55e,var(--border));border-radius:999px;overflow:hidden}
+    .ring > div{height:100%;background:#22c55e}
+  </style>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <div id="root"></div>
-  <!-- Your full LeanPhaseApp_Ultimate HTML/JS content goes here.
-       Use the exact single-file app I gave you earlier. 
-       If you don’t have it handy, tell me and I’ll repost it in full. -->
+
   <script>
-// (paste the full app JS from the Ultimate version here — the same file you’ve been using)
+    const { useState, useMemo, useEffect } = React;
+
+    // ===== Utilities =====
+    const todayStr = ()=> new Date().toISOString().slice(0,10);
+    const defaultRows = Array.from({length:12}, (_,i)=>({week:i+1,weightKg:'',bodyFat:'',waistCm:'',calories:'',protein:'',carbs:'',fats:'',cardio:'',strength:'',steps:'',sleep:'',notes:'',feedback:'',suggestion:''}));
+    function calcTargetWeight(startWeightKg, startBf=19, targetBf=14){ if(!startWeightKg || isNaN(startWeightKg)) return undefined; const lbm = startWeightKg*(1-startBf/100); return +(lbm/(1-targetBf/100)).toFixed(1); }
+    function feedbackLabel(currentWeight, week, startWeight, currentBf){ if(!startWeight || !currentWeight || week<2) return ''; const expectedMinDrop=-0.01*(week-1), expectedMaxDrop=-0.005*(week-1); const pctChange=(currentWeight-startWeight)/startWeight; if(pctChange<=expectedMinDrop && (currentBf? currentBf<=14 : true)) return 'On Track ✅'; if(pctChange>expectedMaxDrop) return 'Too Slow ⚠️'; return 'Too Fast ⚠️'; }
+    function suggestionFromFeedback(label, steps, sleep){ let s=''; if(label.includes('On Track')) s='No change – keep going'; else if(label.includes('Too Slow')) s='Reduce ~800 kJ/day or add +10 min cardio'; else if(label.includes('Too Fast')) s='Increase ~600 kJ/day or reduce cardio slightly'; if(steps && +steps<7000) s+=' • Aim ≥7k steps'; if(sleep && +sleep<6.5) s+=' • Prioritize 7–8h sleep'; return s; }
+    function parseSets(text){ const m = String(text||'').match(/(\\d+)×/); return m? parseInt(m[1],10): 3; }
+    const epley = (w,r)=> w && r ? w*(1+r/30): 0;
+
+    // ===== Substitutions & Splits =====
+    const SUBS = {
+      'Barbell Bench Press':['DB Bench Press','Machine Chest Press','Push-up (weighted)'],
+      'Incline DB Press':['Incline Barbell Press','Smith Machine Incline','Machine Chest Press'],
+      'Standing Overhead Press':['Seated DB Shoulder Press','Machine Shoulder Press','Landmine Press'],
+      'Weighted Dips or Machine Press':['Close-grip Bench Press','Cable Press','Push-ups'],
+      'Cable Lateral Raise':['DB Lateral Raise','Machine Lateral Raise','Lean-away Lateral'],
+      'Cable Triceps Pressdown':['Rope Pressdown','EZ Bar Skullcrusher','Overhead Cable Ext.'],
+      'Deadlift (conventional or trap bar)':['Trap Bar Deadlift','Romanian Deadlift','Rack Pull'],
+      'Chest-Supported Row':['Seated Row (cable)','T-bar Row','One-arm DB Row'],
+      'Weighted Pull-ups or Lat Pulldown':['Assisted Pull-up','Neutral-grip Pulldown','Pull-down Machine'],
+      'Barbell or Cable Row (neutral)':['Seated Row (close grip)','Meadows Row','Seal Row'],
+      'Face Pull':['Rear Delt Fly (cable)','Reverse Pec Deck','Band Face Pull'],
+      'DB Hammer Curl':['EZ Bar Curl','Cable Curl','Alt. DB Curl'],
+      'Back Squat or Front Squat':['Safety Bar Squat','Hack Squat','Goblet Squat'],
+      'Romanian Deadlift':['Good Morning (light)','DB RDL','Glute Bridge/Hip Thrust'],
+      'Leg Press (feet shoulder width)':['Hack Squat','Belt Squat','Smith Squat'],
+      'Walking Lunge':['Split Squat','Leg Press Split Stance','Step-up'],
+      'Seated Calf Raise':['Standing Calf Raise','Leg Press Calf Raise','Single-leg Calf Raise'],
+      'Machine Chest Press':['DB Bench Press','Smith Bench Press','Push-ups'],
+      'DB Shoulder Press (seated)':['Standing OHP','Machine Shoulder Press','Arnold Press'],
+      'Cable/Landmine Press (optional)':['DB Incline Press','Push-ups','Machine Press'],
+      'Lateral Raise (machine/cable)':['DB Lateral Raise','Y-raise (cable)','Lean-away Lateral'],
+      'Overhead Cable Triceps Ext.':['Rope Pressdown','EZ Skullcrusher','DB Overhead Ext.'],
+      'Lat Pulldown (varied grips)':['Pull-ups','Neutral Pulldown','Assisted Pull-up'],
+      'Chest-Supported T-bar/Row':['Seated Row','Landmine Row','One-arm DB Row'],
+      'Single-Arm Cable Row':['One-arm DB Row','Meadows Row','Seated Cable Row'],
+      'Rear Delt Machine or Cable':['Face Pull','Reverse Pec Deck','Rear Delt DB Fly'],
+      'Incline DB Curl':['EZ Bar Curl','Cable Curl','Spider Curl'],
+      'Cable EZ Curl or Rope Curl':['Incline DB Curl','Barbell Curl','Preacher Curl'],
+      'Leg Press (controlled)':['Hack Squat','Belt Squat','Smith Squat'],
+      'DB Romanian Deadlift':['Barbell RDL','Good Morning (light)','Hip Thrust'],
+      'Bulgarian Split Squat':['Walking Lunge','Leg Press Split Stance','Step-up'],
+      'Leg Curl (seated/lying)':['Nordic Curl (assisted)','Cable Curl (ankle)','Stability Ball Curl'],
+      'Leg Extension':['Sissy Squat (assisted)','Smith Quad Focus','Cyclist Squat'],
+      'Standing Calf Raise':['Seated Calf Raise','Leg Press Calf Raise','Single-leg Calf Raise']
+    };
+    const vid = (name) => \`https://www.youtube.com/results?search_query=\${encodeURIComponent(name+' proper form')}\`;
+
+    const splits = [
+      { name:'Push (Strength)', rest:120, warmup:'5–8 min: light bike/row + shoulder prep (band pull-aparts, face pulls).', notes:'Rest 2–3 min on big lifts; 60–90s on accessories.', items:[
+        ['Barbell Bench Press','5×3–5 @ 8–9 RPE','Tempo 2–0–1'],
+        ['Incline DB Press','4×5–6 @ 1–2 RIR',''],
+        ['Standing Overhead Press','3×4–6 @ 1–2 RIR',''],
+        ['Weighted Dips or Machine Press','3×6–8 @ 1–2 RIR',''],
+        ['Cable Lateral Raise','3×10–12 @ 1–2 RIR','30–45s'],
+        ['Cable Triceps Pressdown','3×8–10 @ 1–2 RIR','']
+      ]},
+      { name:'Pull (Strength)', rest:120, warmup:'5–8 min: treadmill walk + scapular pull-ups/rows.', notes:'Rest 2–3 min on big lifts; 60–90s on accessories.', items:[
+        ['Deadlift (conventional or trap bar)','4×3–5 @ 8–9 RPE',''],
+        ['Chest-Supported Row','4×5–6 @ 1–2 RIR',''],
+        ['Weighted Pull-ups or Lat Pulldown','3×5–6 @ 1–2 RIR',''],
+        ['Barbell or Cable Row (neutral)','3×6–8 @ 1–2 RIR',''],
+        ['Face Pull','3×10–12 @ 1–2 RIR','30–45s'],
+        ['DB Hammer Curl','3×8–10 @ 1–2 RIR','']
+      ]},
+      { name:'Legs (Strength)', rest:120, warmup:'8–10 min: bike + hip openers + bodyweight squats.', notes:'Rest 2–3 min on big lifts; 60–90s accessories.', items:[
+        ['Back Squat or Front Squat','5×3–5 @ 8–9 RPE',''],
+        ['Romanian Deadlift','4×5–6 @ 1–2 RIR',''],
+        ['Leg Press (feet shoulder width)','3×6–8 @ 1–2 RIR',''],
+        ['Walking Lunge','3×8–10/leg @ 1–2 RIR',''],
+        ['Seated Calf Raise','3×8–10 @ 1–2 RIR','2–1–2 tempo']
+      ]},
+      { name:'Push (Hypertrophy)', rest:90, warmup:'5–6 min: cuff/band external rotations + light DB press.', notes:'Rest 60–90s. Focus on controlled tempo.', items:[
+        ['Incline DB Press','4×8–12 @ 1–2 RIR','2–1–2'],
+        ['Machine Chest Press','3×10–12 @ 1–2 RIR',''],
+        ['DB Shoulder Press (seated)','3×10–12 @ 1–2 RIR',''],
+        ['Cable/Landmine Press (optional)','2×12–15 @ 1–2 RIR',''],
+        ['Lateral Raise (machine/cable)','3×12–15 @ 1–2 RIR','30–45s'],
+        ['Overhead Cable Triceps Ext.','3×12–15 @ 1–2 RIR','']
+      ]},
+      { name:'Pull (Hypertrophy)', rest:90, warmup:'5–6 min: band rows + light pulldowns.', notes:'Rest 60–90s. Emphasize scapular movement.', items:[
+        ['Lat Pulldown (varied grips)','4×8–12 @ 1–2 RIR',''],
+        ['Chest-Supported T-bar/Row','3×10–12 @ 1–2 RIR',''],
+        ['Single-Arm Cable Row','3×10–12/side @ 1–2 RIR',''],
+        ['Rear Delt Machine or Cable','3×12–15 @ 1–2 RIR','30–45s'],
+        ['Incline DB Curl','3×10–12 @ 1–2 RIR',''],
+        ['Cable EZ Curl or Rope Curl','2×12–15 @ 1–2 RIR','']
+      ]},
+      { name:'Legs (Hypertrophy)', rest:90, warmup:'8–10 min: bike + leg swings + bodyweight squats.', notes:'Rest 60–90s. Use ROM you control pain-free.', items:[
+        ['Leg Press (controlled)','4×10–15 @ 1–2 RIR','2–1–2'],
+        ['DB Romanian Deadlift','3×8–12 @ 1–2 RIR',''],
+        ['Bulgarian Split Squat','3×8–12/leg @ 1–2 RIR',''],
+        ['Leg Curl (seated/lying)','3×10–12 @ 1–2 RIR',''],
+        ['Leg Extension','2×12–15 @ 1–2 RIR',''],
+        ['Standing Calf Raise','3×12–15 @ 1–2 RIR','2–1–2']
+      ]}
+    ];
+
+    // ===== Timer =====
+    function Timer({id, defaultSec}){
+      const [sec,setSec]=useState(defaultSec||90);
+      const [run,setRun]=useState(false);
+      useEffect(()=>{ const key='timer-'+id; try{ const s=localStorage.getItem(key); if(s){ const {sec:sv}=JSON.parse(s); setSec(sv);} }catch(e){} },[id]);
+      useEffect(()=>{ const key='timer-'+id; localStorage.setItem(key, JSON.stringify({sec,run:false})); },[sec,id]);
+      useEffect(()=>{ if(!run) return; const t=setInterval(()=>setSec(s=> s>0? s-1: 0),1000); return ()=>clearInterval(t); },[run]);
+      const mm = String(Math.floor(sec/60)).padStart(2,'0'); const ss = String(sec%60).padStart(2,'0');
+      return React.createElement('div',{className:'timer'},
+        React.createElement('strong',null,\`\${mm}:\${ss}\`),
+        React.createElement('button',{className:'btn ghost',onClick:()=>setRun(true)},'Start'),
+        React.createElement('button',{className:'btn ghost',onClick:()=>setRun(false)},'Pause'),
+        React.createElement('button',{className:'btn ghost',onClick:()=>setSec(defaultSec||90)},'Reset'),
+        React.createElement('span',{className:'small'},' Rest')
+      );
+    }
+
+    // ===== Exercise Card (with Logs & Auto PR) =====
+    function ExerciseCard({ex, idx, restDefault, week}){
+      const baseName = ex[0];
+      const [name,setName]=useState(baseName);
+      const setsCount = parseSets(ex[1]);
+      const keyPrefix = (n)=> \`\${n}-w\${week}\`;
+
+      const [setsDone,setSetsDone]=useState(()=>{ try{ const s=localStorage.getItem('sets-'+keyPrefix(baseName)); return s? JSON.parse(s): Array(setsCount).fill(false);}catch(e){ return Array(setsCount).fill(false); } });
+      const [sub,setSub]=useState(()=>{ try{ const s=localStorage.getItem('sub-'+keyPrefix(baseName)); return s||'';}catch(e){return ''} });
+      const [notes,setNotes]=useState(()=>{ try{ return localStorage.getItem('notes-'+keyPrefix(baseName))||'';}catch(e){return ''} });
+      const [rpe,setRpe]=useState(()=>{ try{ const s=localStorage.getItem('rpe-'+keyPrefix(baseName)); return s||'';}catch(e){return ''} });
+      const [pr,setPr]=useState(()=>{ try{ const s=localStorage.getItem('pr-'+keyPrefix(baseName)); return s==='1';}catch(e){return false} });
+
+      // Per-set logs
+      const [logs,setLogs]=useState(()=>{
+        try{
+          const s=localStorage.getItem('logs-'+keyPrefix(baseName));
+          if(s) return JSON.parse(s);
+        }catch(e){}
+        return Array.from({length:setsCount},()=>({w:'',r:''}));
+      });
+
+      useEffect(()=>{ localStorage.setItem('sets-'+keyPrefix(baseName), JSON.stringify(setsDone)); },[setsDone,baseName,week]);
+      useEffect(()=>{ localStorage.setItem('sub-'+keyPrefix(baseName), sub); if(sub && name!==sub) setName(sub); if(!sub && name!==baseName) setName(baseName); },[sub,baseName]);
+      useEffect(()=>{ localStorage.setItem('notes-'+keyPrefix(baseName), notes); },[notes,baseName,week]);
+      useEffect(()=>{ localStorage.setItem('rpe-'+keyPrefix(baseName), rpe); },[rpe,baseName,week]);
+      useEffect(()=>{ localStorage.setItem('pr-'+keyPrefix(baseName), pr? '1':'0'); },[pr,baseName,week]);
+      useEffect(()=>{ localStorage.setItem('logs-'+keyPrefix(baseName), JSON.stringify(logs)); },[logs,baseName,week]);
+
+      // Auto PR: compare best Epley of this week vs all prior weeks (1..12)
+      useEffect(()=>{
+        let currentBest = 0;
+        logs.forEach(x=>{ const est = epley(parseFloat(x.w||0), parseFloat(x.r||0)); if(est>currentBest) currentBest=est; });
+        let prevBest = 0;
+        for(let wk=1; wk<=12; wk++){
+          const s=localStorage.getItem('logs-'+baseName+'-w'+wk);
+          if(!s) continue;
+          try{
+            JSON.parse(s).forEach(x=>{ const est = epley(parseFloat(x.w||0), parseFloat(x.r||0)); if(est>prevBest) prevBest=est; });
+          }catch(e){}
+        }
+        if(currentBest>0 && currentBest>prevBest){ setPr(true); localStorage.setItem('pr-'+keyPrefix(baseName),'1'); }
+      },[logs]);
+
+      const options = SUBS[baseName] || [];
+      const toggle = (i)=> setSetsDone(a=>{ const b=[...a]; b[i]=!b[i]; return b; });
+
+      return React.createElement('div',{className:'ex'},
+        React.createElement('div',{className:'exhead'},
+          React.createElement('div',null, React.createElement('span',{className:'exname'},name), ex[2] ? React.createElement('span',{className:'pill'},ex[2]) : null ),
+          React.createElement('div',null,
+            React.createElement('a',{href:vid(name), target:'_blank', rel:'noreferrer', className:'link', style:{marginRight:8}},'Technique video ↗'),
+            React.createElement('label',{className:'small',style:{marginLeft:8}}, React.createElement('input',{type:'checkbox',checked:pr,onChange:()=>setPr(v=>!v)}),' PR')
+          )
+        ),
+        React.createElement('div',{className:'exgrid'},
+          React.createElement('div',null,
+            React.createElement('div',{className:'small'}, ex[1]),
+            React.createElement('div',{className:'checks'},
+              setsDone.map((v,i)=>React.createElement('label',{key:i, className:'small'},
+                React.createElement('input',{type:'checkbox', checked:v, onChange:()=>toggle(i)}),' Set ', (i+1)
+              ))
+            ),
+            React.createElement('div',null,
+              logs.map((x,i)=>React.createElement('div',{className:'row',key:i},
+                React.createElement('div',null, React.createElement('label',{className:'label'},\`Set \${i+1} — Weight (kg)\`), React.createElement('input',{className:'input',value:x.w,onChange:(e)=>{ const v=e.target.value; setLogs(l=>{ const c=[...l]; c[i]={...c[i],w:v}; return c;}); }})),
+                React.createElement('div',null, React.createElement('label',{className:'label'},\`Set \${i+1} — Reps\`), React.createElement('input',{className:'input',value:x.r,onChange:(e)=>{ const v=e.target.value; setLogs(l=>{ const c=[...l]; c[i]={...c[i],r:v}; return c;}); }}))
+              ))
+            ),
+            React.createElement('div',{className:'small',style:{marginTop:6}},
+              (function(){
+                let best=0; logs.forEach(x=>{ const est=epley(parseFloat(x.w||0),parseFloat(x.r||0)); if(est>best) best=est; });
+                return best? \`Best est. 1RM this week: \${best.toFixed(1)} kg\` : 'Log weight & reps to track estimated 1RM';
+              })()
+            ),
+            React.createElement('div',{className:'row',style:{marginTop:8}},
+              React.createElement('div',null, React.createElement('label',{className:'label'},'RPE (0–10)'), React.createElement('input',{className:'input', type:'number', min:'0', max:'10', step:'0.5', value:rpe, onChange:(e)=>setRpe(e.target.value)})),
+              React.createElement('div',null, React.createElement('label',{className:'label'},'Notes'), React.createElement('input',{className:'input', value:notes, onChange:(e)=>setNotes(e.target.value), placeholder:'Load/Reps/Tempo cues…'}))
+            )
+          ),
+          React.createElement('div',null,
+            React.createElement(Timer,{id:name+'-'+idx+'-w'+week, defaultSec: restDefault||90}),
+            options.length ? React.createElement('div',null,
+              React.createElement('label',{className:'label',style:{marginTop:'8px'}},'Substitution'),
+              React.createElement('select',{className:'input', value:sub||'', onChange:(e)=>{ setSub(e.target.value); }},
+                React.createElement('option',{value:''},'— None —'),
+                ...options.map(o=>React.createElement('option',{key:o,value:o},o))
+              )
+            ) : null
+          )
+        )
+      );
+    }
+
+    // ===== Main App =====
+    function App(){
+      // Dark mode
+      const [dark,setDark]=useState(()=>{ try{ return localStorage.getItem('dark-mode')==='1'; }catch(e){ return false; } });
+      useEffect(()=>{
+        document.body.classList.toggle('dark', dark);
+        try{ localStorage.setItem('dark-mode', dark? '1':'0'); }catch(e){}
+      },[dark]);
+
+      const [tab,setTab]=useState('dashboard');
+      const [currentWeek,setCurrentWeek]=useState(()=>{ try{ const s=localStorage.getItem('currentWeek'); return s? parseInt(s,10):1;}catch(e){return 1} });
+      useEffect(()=>{ localStorage.setItem('currentWeek', String(currentWeek)); },[currentWeek]);
+
+      const [rows,setRows]=useState(()=>{ try{ const s=localStorage.getItem('lean-phase-rows-metric-simple'); return s? JSON.parse(s): defaultRows;}catch(e){return defaultRows;} });
+      const [calc,setCalc]=useState(()=>{ try{ const s=localStorage.getItem('lean-phase-calc-simple'); return s? JSON.parse(s): {sex:'M',age:55,heightCm:'',weightKg:'',bodyFat:19,activityLabel:'Moderately Active (x1.55)',deficitTrain:300,deficitRest:500,pPerKg:2.0,fPerKg:0.8};}catch(e){return {sex:'M',age:55,heightCm:'',weightKg:'',bodyFat:19,activityLabel:'Moderately Active (x1.55)',deficitTrain:300,deficitRest:500,pPerKg:2.0,fPerKg:0.8};} });
+
+      const startWeight = useMemo(()=>{ const w=parseFloat(String(rows?.[0]?.weightKg||'')); return Number.isFinite(w)? w: undefined; },[rows]);
+      const targetWeight=useMemo(()=>calcTargetWeight(startWeight),[startWeight]);
+
+      const activityMap={'Sedentary (x1.2)':1.2,'Lightly Active (x1.375)':1.375,'Moderately Active (x1.55)':1.55,'Very Active (x1.725)':1.725,'Athlete (x1.9)':1.9};
+      const actMult = activityMap[calc.activityLabel] ?? 1.55;
+      const lbm = (calc.weightKg && calc.bodyFat)? (parseFloat(calc.weightKg)*(1-parseFloat(calc.bodyFat)/100)): undefined;
+      const bmr = (lbm||lbm===0)? 370+21.6*lbm: undefined;
+      const tdee = bmr? bmr*actMult: undefined;
+      const kcalTrain = (tdee||tdee===0)? tdee - (parseFloat(calc.deficitTrain)||0): undefined;
+      const kcalRest  = (tdee||tdee===0)? tdee - (parseFloat(calc.deficitRest)||0): undefined;
+      const kJTrain = (kcalTrain||kcalTrain===0)? kcalTrain*4.184: undefined;
+      const kJRest  = (kcalRest ||kcalRest ===0)? kcalRest *4.184: undefined;
+      const proteinDay = (calc.pPerKg && calc.weightKg)? parseFloat(calc.pPerKg)*parseFloat(calc.weightKg) : undefined;
+      const fatDay = (calc.fPerKg && calc.weightKg)? parseFloat(calc.fPerKg)*parseFloat(calc.weightKg) : undefined;
+      const carbsTrain = (kcalTrain && proteinDay && fatDay)? (kcalTrain - (proteinDay*4 + fatDay*9))/4 : undefined;
+      const carbsRest = (kcalRest && proteinDay && fatDay)? (kcalRest - (proteinDay*4 + fatDay*9))/4 : undefined;
+
+      const rowsWithLogic = useMemo(()=>rows.map(r=>{
+        const cw = r.weightKg? +r.weightKg: undefined;
+        const cbf = r.bodyFat? +r.bodyFat: undefined;
+        const fb = feedbackLabel(cw, r.week, startWeight, cbf);
+        const sug = suggestionFromFeedback(fb, r.steps, r.sleep);
+        return {...r, protein: (proteinDay? Math.round(proteinDay): r.protein||''), fats: (fatDay? Math.round(fatDay): r.fats||''), carbs: (carbsTrain? Math.round(carbsTrain): r.carbs||''), feedback: fb, suggestion: sug };
+      }),[rows,startWeight,proteinDay,fatDay,carbsTrain]);
+
+      const chartData = useMemo(()=>({
+        labels: rows.map(r=>'W'+r.week),
+        weight: rows.map(r=> r.weightKg? +r.weightKg: null),
+        bodyFat: rows.map(r=> r.bodyFat? +r.bodyFat: null),
+        goalBF: rows.map(_=>14),
+        targetW: rows.map(_=> targetWeight?? null),
+      }),[rows,targetWeight]);
+
+      useEffect(()=>{ localStorage.setItem('lean-phase-rows-metric-simple', JSON.stringify(rows)); },[rows]);
+      useEffect(()=>{ localStorage.setItem('lean-phase-calc-simple', JSON.stringify(calc)); },[calc]);
+
+      useEffect(()=>{
+        const ctx = document.getElementById('chart'); if(!ctx) return;
+        if(window._chart) window._chart.destroy();
+        window._chart = new Chart(ctx.getContext('2d'), {
+          type:'line',
+          data:{ labels: chartData.labels, datasets:[
+            {label:'Weight (kg)', data: chartData.weight, tension:.3 },
+            {label:'Body Fat %', data: chartData.bodyFat, tension:.3 },
+            {label:'Goal BF %', data: chartData.goalBF, borderDash:[4,4], pointRadius:0, tension:0 },
+            {label:'Target Weight (kg)', data: chartData.targetW, borderDash:[4,4], pointRadius:0, tension:0 },
+          ]},
+          options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}, scales:{y:{beginAtZero:false}} }
+        });
+      },[chartData,tab]);
+
+      // Session status helpers
+      const sessionKey = (session, week) => \`session-\${session}-w\${week}\`;
+      const setSessionStatus = (session, week, status) => { localStorage.setItem(sessionKey(session, week), status); setTab(t=>t==='workouts'?'workouts':'workouts'); };
+      const getSessionStatus = (session, week) => localStorage.getItem(sessionKey(session, week))||'';
+
+      const sessionNames = ['Push (Strength)','Pull (Strength)','Legs (Strength)','Push (Hypertrophy)','Pull (Hypertrophy)','Legs (Hypertrophy)'];
+      const weeklySummary = useMemo(()=>{
+        let done=0, skipped=0, prs=0;
+        sessionNames.forEach(sname=>{ const st = getSessionStatus(sname, currentWeek); if(st==='done') done++; if(st==='skipped') skipped++; });
+        splits.forEach(split=>{ split.items.forEach(ex=>{ const base = ex[0]; const pr = localStorage.getItem('pr-'+base+'-w'+currentWeek) === '1'; if(pr) prs++; }); });
+        return {done, skipped, prs};
+      },[currentWeek, tab]);
+
+      function exportWorkoutsCSV(){
+        const headers = ['Week','Session','Exercise','Sets Completed','Total Sets','Substitution','RPE','PR','Notes','Best Est 1RM (kg)'];
+        const lines = [headers.join(',')];
+        for(let wk=1; wk<=12; wk++){
+          splits.forEach(split=>{
+            const sname = split.name;
+            split.items.forEach(ex=>{
+              const base = ex[0];
+              let setsDone = []; try{ const s=localStorage.getItem('sets-'+base+'-w'+wk); if(s) setsDone=JSON.parse(s);}catch(e){}
+              const doneCount = setsDone.filter(Boolean).length;
+              const rpe = localStorage.getItem('rpe-'+base+'-w'+wk) || '';
+              const pr = localStorage.getItem('pr-'+base+'-w'+wk) === '1' ? 'Yes':'No';
+              const notes = (localStorage.getItem('notes-'+base+'-w'+wk)||'').replace(/,/g,';');
+              const sub = (localStorage.getItem('sub-'+base+'-w'+wk)||'').replace(/,/g,';');
+              let best=0; try{ const s=localStorage.getItem('logs-'+base+'-w'+wk); if(s){ JSON.parse(s).forEach(x=>{ const est=(parseFloat(x.w||0)*(1+parseFloat(x.r||0)/30))||0; if(est>best) best=est; }); } }catch(e){}
+              lines.push([wk, sname, base.replace(/,/g,';'), doneCount, parseSets(ex[1]), sub, rpe, pr, JSON.stringify(notes), best? best.toFixed(1):''].join(','));
+            });
+          });
+        }
+        const blob=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8;'});
+        const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='workouts-log.csv'; a.click(); URL.revokeObjectURL(url);
+      }
+
+      // Daily checklist
+      const [day,setDay]=useState(()=>{ try{ return localStorage.getItem('daily-day')||todayStr(); }catch(e){ return todayStr(); } });
+      const [daily,setDaily]=useState(()=>{
+        try{ const s=localStorage.getItem('daily-'+(localStorage.getItem('daily-day')||todayStr())); return s? JSON.parse(s): {waterMl:0, waterGoal:2500, steps:0, sleep:0, caloriesOnTarget:false, notes:''}; }catch(e){ return {waterMl:0, waterGoal:2500, steps:0, sleep:0, caloriesOnTarget:false, notes:''}; }
+      });
+      useEffect(()=>{ localStorage.setItem('daily-day', day); const s=localStorage.getItem('daily-'+day); if(s){ setDaily(JSON.parse(s)); }else{ setDaily({waterMl:0, waterGoal:2500, steps:0, sleep:0, caloriesOnTarget:false, notes:''}); } },[day]);
+      useEffect(()=>{ localStorage.setItem('daily-'+day, JSON.stringify(daily)); },[daily,day]);
+      const waterPct = Math.max(0, Math.min(100, Math.round(100*(daily.waterMl||0)/(daily.waterGoal||2500))));
+
+      const schedule=[
+        {d:'Mon',w:'Push (Strength)',c:'Optional 20 min incline walk',m:'Day 1 (High Protein / Moderate Carb)'},
+        {d:'Tue',w:'Pull (Strength)',c:'30–35 min steady-state',m:'Day 1 (High Protein / Moderate Carb)'},
+        {d:'Wed',w:'Legs (Strength)',c:'Rest',m:'Day 3 (High Protein / Higher Carb)'},
+        {d:'Thu',w:'Rest',c:'30 min brisk walk/cycling',m:'Day 2 (High Protein / Low Carb)'},
+        {d:'Fri',w:'Push (Hypertrophy)',c:'Optional 20 min finisher',m:'Day 1 (High Protein / Moderate Carb)'},
+        {d:'Sat',w:'Pull (Hypertrophy)',c:'HIIT 15 min intervals',m:'Day 1 (High Protein / Moderate Carb)'},
+        {d:'Sun',w:'Legs (Hypertrophy)',c:'35–40 min steady-state',m:'Day 3 (High Protein / Higher Carb)'},
+      ];
+      const meals=[
+        { plan:'Day 1 (Train)', items:['120g egg whites + 2 whole eggs','80g oats + 100g blueberries','15g almond butter','30g whey + 1 banana (~120g)','170g chicken; 150g quinoa/brown rice; 150g broccoli + 10g olive oil','2 rice cakes (20g) + 15g peanut butter; 100g Greek yogurt','170g salmon/cod; 200g sweet potato; 150g asparagus']},
+        { plan:'Day 2 (Rest)', items:['3 eggs (~180g) + 50g spinach + 50g mushrooms; 70g avocado','30g whey + 200ml almond milk; 15g almonds','200g lean turkey; 100g greens + 15g olive oil + balsamic','120g cottage cheese; 15g chia seeds','200g lean beef; 200g zucchini/cauliflower (roasted)']},
+        { plan:'Day 3 (Heavy)', items:['Pancake: 40g oats + 120g egg whites + 30g whey; 2 boiled eggs; 15g PB','Pre: 30g whey + 150g apple/banana','Post: 170g chicken; 150g jasmine rice; 150g green beans','150g Greek yogurt + 30g granola','170g cod/chicken thighs; 200g roasted potatoes; 100g spinach + 15g olive oil']},
+      ];
+
+      return React.createElement('div',{className:'container'},
+        React.createElement('div',{style:{display:'flex',alignItems:'center',gap:12}},
+          React.createElement('h1',{className:'h1'},'Lean Phase App — Ultimate'),
+          React.createElement('div',{className:'switch'},
+            React.createElement('button',{className:'btn ghost',onClick:()=>setDark(d=>!d)}, dark? '🌙 Dark':'☀️ Light')
+          )
+        ),
+        React.createElement('p',{className:'sub'},'Daily checklist • Dark mode • Per-set logs + auto PRs'),
+        React.createElement('div',{className:'tabs'},
+          React.createElement('button',{className:'btn '+(tab==='dashboard'?'':'secondary'),onClick:()=>setTab('dashboard')},'Dashboard'),
+          React.createElement('button',{className:'btn '+(tab==='daily'?'':'secondary'),onClick:()=>setTab('daily')},'Daily'),
+          React.createElement('button',{className:'btn '+(tab==='tracker'?'':'secondary'),onClick:()=>setTab('tracker')},'Tracker'),
+          React.createElement('button',{className:'btn '+(tab==='calculator'?'':'secondary'),onClick:()=>setTab('calculator')},'Calculator'),
+          React.createElement('button',{className:'btn '+(tab==='workouts'?'':'secondary'),onClick:()=>setTab('workouts')},'Workouts'),
+          React.createElement('button',{className:'btn '+(tab==='schedule'?'':'secondary'),onClick:()=>setTab('schedule')},'Schedule'),
+          React.createElement('button',{className:'btn '+(tab==='meals'?'':'secondary'),onClick:()=>setTab('meals')},'Meals'),
+          React.createElement('button',{className:'btn '+(tab==='plan'?'':'secondary'),onClick:()=>setTab('plan')},'12-Week Plan'),
+        ),
+
+        // ===== Dashboard =====
+        tab==='dashboard' && React.createElement('div',{className:'grid grid-2'},
+          React.createElement('div',{className:'card'},
+            React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
+              React.createElement('h2',{style:{marginTop:0}},'Progress Overview'),
+              React.createElement('div',null,
+                React.createElement('label',{className:'label',style:{margin:0}},'Current Week'),
+                React.createElement('input',{className:'input', type:'number', min:1, max:12, value:currentWeek, onChange:(e)=>setCurrentWeek(Math.min(12,Math.max(1,parseInt(e.target.value||'1',10))))})
+              )
+            ),
+            React.createElement('div',{style:{height:'280px'}}, React.createElement('canvas',{id:'chart',width:'400',height:'280'})),
+            React.createElement('div',{className:'kv'},
+              React.createElement('div',null,'Start Weight: ',React.createElement('strong',null,startWeight??'—'),' kg'),
+              React.createElement('div',null,'Target Weight (est.): ',React.createElement('strong',null,targetWeight??'—'),' kg')
+            ),
+            React.createElement('div',{style:{display:'flex',gap:'8px',marginTop:'12px'}},
+              React.createElement('button',{className:'btn',onClick:()=>{
+                const headers=['Week','Weight (kg)','Body Fat %','Waist (cm)','Avg Calories','Protein (g)','Carbs (g)','Fats (g)','Cardio Minutes','Strength Sessions','Steps','Sleep (hrs)','Feedback','Suggestion','Notes'];
+                const rowsOut = rowsWithLogic.map(r=>[r.week,r.weightKg,r.bodyFat,r.waistCm,r.calories,r.protein,r.carbs,r.fats,r.cardio,r.strength,r.steps,r.sleep,r.feedback,r.suggestion, JSON.stringify(r.notes||'')].join(','));
+                const csv=[headers.join(','),...rowsOut].join('\n');
+                const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='lean-phase-tracking.csv'; a.click(); URL.revokeObjectURL(url);
+              }},'Export Progress CSV'),
+              React.createElement('button',{className:'btn secondary',onClick:()=>{ if(confirm('Reset tracker rows to blank?')) setRows(defaultRows); }},'Reset Tracker'),
+              React.createElement('button',{className:'btn secondary',onClick:exportWorkoutsCSV},'Export Workouts CSV')
+            )
+          ),
+          React.createElement('div',{className:'card'},
+            React.createElement('h2',{style:{marginTop:0}},'This Week Summary'),
+            React.createElement('div',{className:'kv'},
+              React.createElement('div',{className:'badge ok'},'Done: ', weeklySummary.done),
+              React.createElement('div',{className:'badge warn'},'Skipped: ', weeklySummary.skipped),
+              React.createElement('div',{className:'badge info'},'PRs: ', weeklySummary.prs)
+            ),
+            React.createElement('p',{className:'small',style:{marginTop:8}},'Tip: Mark sessions Done/Skipped, tick sets, log weight & reps to auto-detect PRs (Epley).')
+          )
+        ),
+
+        // ===== Daily Checklist =====
+        tab==='daily' && React.createElement('div',{className:'grid grid-2'},
+          React.createElement('div',{className:'card'},
+            React.createElement('h2',{style:{marginTop:0}},'Daily Checklist'),
+            React.createElement('div',{className:'row'},
+              React.createElement('div',null, React.createElement('label',{className:'label'},'Date'), React.createElement('input',{className:'input', type:'date', value:day, onChange:(e)=>setDay(e.target.value)})),
+              React.createElement('div',null, React.createElement('label',{className:'label'},'Calories on target?'), React.createElement('select',{className:'input', value:daily.caloriesOnTarget?'yes':'no', onChange:(e)=>setDaily(d=>({...d,caloriesOnTarget:e.target.value==='yes'}))}, React.createElement('option',{value:'yes'},'Yes'), React.createElement('option',{value:'no'},'No')))
+            ),
+            React.createElement('div',{className:'row'},
+              React.createElement('div',null, React.createElement('label',{className:'label'},'Water Goal (ml)'), React.createElement('input',{className:'input', type:'number', value:daily.waterGoal, onChange:(e)=>setDaily(d=>({...d,waterGoal:parseInt(e.target.value||'0',10)}))})),
+              React.createElement('div',null, React.createElement('label',{className:'label'},'Water Drunk (ml)'), React.createElement('input',{className:'input', type:'number', value:daily.waterMl, onChange:(e)=>setDaily(d=>({...d,waterMl:parseInt(e.target.value||'0',10)}))}))
+            ),
+            React.createElement('div',{className:'ring',title:waterPct+'% of goal'}, React.createElement('div',{style:{width:waterPct+'%'}})),
+            React.createElement('div',{style:{display:'flex',gap:8,margin:'10px 0'}},
+              ...[250,500,750].map(q=>React.createElement('button',{key:q,className:'btn ghost',onClick:()=>setDaily(d=>({...d,waterMl:(d.waterMl||0)+q}))},`+${q} ml`)),
+              React.createElement('button',{className:'btn ghost',onClick:()=>setDaily(d=>({...d,waterMl:0}))},'Reset')
+            ),
+            React.createElement('div',{className:'row'},
+              React.createElement('div',null, React.createElement('label',{className:'label'},'Steps'), React.createElement('input',{className:'input', type:'number', value:daily.steps, onChange:(e)=>setDaily(d=>({...d,steps:parseInt(e.target.value||'0',10)}))})),
+              React.createElement('div',null, React.createElement('label',{className:'label'},'Sleep (hrs)'), React.createElement('input',{className:'input', type:'number', step:'0.1', value:daily.sleep, onChange:(e)=>setDaily(d=>({...d,sleep:parseFloat(e.target.value||'0')}))}))
+            ),
+            React.createElement('div',null, React.createElement('label',{className:'label'},'Notes'), React.createElement('textarea',{className:'input', rows:3, value:daily.notes, onChange:(e)=>setDaily(d=>({...d,notes:e.target.value}))}))
+          ),
+          React.createElement('div',{className:'card'},
+            React.createElement('h2',{style:{marginTop:0}},'Quick Targets'),
+            React.createElement('ul',{className:'small'},
+              React.createElement('li',null,'Protein: ~2.0 g/kg/day'),
+              React.createElement('li',null,'Steps: ≥7,000/day'),
+              React.createElement('li',null,'Sleep: 7–8 hours/night'),
+              React.createElement('li',null,'Water: 2.5–3.0 L/day (adjust for heat/cardio)')
+            )
+          )
+        ),
+
+        // ===== Tracker =====
+        tab==='tracker' && React.createElement('div',{className:'grid'},
+          rowsWithLogic.map((r,idx)=>React.createElement('div',{className:'card',key:idx},
+            React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
+              React.createElement('h3',{style:{margin:0}},'Week ',r.week),
+              React.createElement('div',{className:'badge '+(r.feedback?.includes('On Track')?'ok':'warn')}, r.feedback||'—')
+            ),
+            React.createElement('div',{className:'row'},
+              ...[['Weight (kg)','weightKg'],['Body Fat %','bodyFat'],['Waist (cm)','waistCm'],['Avg Calories','calories'],['Protein (g)','protein'],['Carbs (g)','carbs'],['Fats (g)','fats'],['Cardio Minutes','cardio'],['Strength Sessions','strength'],['Steps (avg/day)','steps'],['Sleep (hrs/night)','sleep']]
+                .map(([label,key])=>React.createElement('div',{key:label},
+                  React.createElement('label',{className:'label'},label),
+                  React.createElement('input',{className:'input',value:r[key],onChange:(e)=>{const next=[...rows]; next[idx][key]=e.target.value; setRows(next);}})
+                ))
+            ),
+            React.createElement('div',null,
+              React.createElement('label',{className:'label'},'Notes'),
+              React.createElement('textarea',{className:'input',rows:3,value:r.notes,onChange:(e)=>{const next=[...rows]; next[idx].notes=e.target.value; setRows(next);}})
+            ),
+            React.createElement('div',{className:'kv'},React.createElement('div',null,React.createElement('strong',null,'Suggestion: '), r.suggestion||'—'))
+          ))
+        ),
+
+        // ===== Calculator =====
+        tab==='calculator' && React.createElement('div',{className:'grid grid-2'},
+          React.createElement('div',{className:'card'},
+            React.createElement('h2',{style:{marginTop:0}},'Inputs (Metric)'),
+            React.createElement('div',{className:'row'},
+              ...[['Sex','sex'],['Age (years)','age'],['Height (cm) [optional]','heightCm'],['Body Weight (kg)','weightKg'],['Body Fat %','bodyFat']]
+                .map(([label,key])=>React.createElement('div',{key:key},
+                  React.createElement('label',{className:'label'},label),
+                  React.createElement('input',{className:'input',value:calc[key],onChange:(e)=>setCalc({...calc,[key]:e.target.value})})
+                )),
+              React.createElement('div',null,
+                React.createElement('label',{className:'label'},'Activity'),
+                React.createElement('select',{className:'input',value:calc.activityLabel,onChange:(e)=>setCalc({...calc,activityLabel:e.target.value})},
+                  React.createElement('option',null,'Sedentary (x1.2)'),
+                  React.createElement('option',null,'Lightly Active (x1.375)'),
+                  React.createElement('option',null,'Moderately Active (x1.55)'),
+                  React.createElement('option',null,'Very Active (x1.725)'),
+                  React.createElement('option',null,'Athlete (x1.9)')
+                )
+              ),
+              ...[['Training Deficit (kcal)','deficitTrain'],['Rest Deficit (kcal)','deficitRest'],['Protein (g/kg)','pPerKg'],['Fat (g/kg)','fPerKg']]
+                .map(([label,key])=>React.createElement('div',{key:key},
+                  React.createElement('label',{className:'label'},label),
+                  React.createElement('input',{className:'input',value:calc[key],onChange:(e)=>setCalc({...calc,[key]:e.target.value})})
+                ))
+            )
+          ),
+          React.createElement('div',{className:'card'},
+            React.createElement('h2',{style:{marginTop:0}},'Results'),
+            React.createElement('ul',{className:'small'},
+              React.createElement('li',null,'LBM: ', React.createElement('strong',null, lbm? lbm.toFixed(1): '—'),' kg'),
+              React.createElement('li',null,'BMR (Katch–McArdle): ', React.createElement('strong',null, bmr? Math.round(bmr): '—'),' kcal'),
+              React.createElement('li',null,'TDEE: ', React.createElement('strong',null, tdee? Math.round(tdee): '—'),' kcal/day'),
+              React.createElement('li',null,'Training Day: ', React.createElement('strong',null, kcalTrain? Math.round(kcalTrain): '—'),' kcal (', React.createElement('strong',null, kJTrain? Math.round(kJTrain): '—'),' kJ)'),
+              React.createElement('li',null,'Rest Day: ', React.createElement('strong',null, kcalRest? Math.round(kcalRest): '—'),' kcal (', React.createElement('strong',null, kJRest? Math.round(kJRest): '—'),' kJ)'),
+              React.createElement('li',null,'Protein: ', React.createElement('strong',null, proteinDay? Math.round(proteinDay): '—'),' g/day'),
+              React.createElement('li',null,'Fat: ', React.createElement('strong',null, fatDay? Math.round(fatDay): '—'),' g/day'),
+              React.createElement('li',null,'Carbs (Training): ', React.createElement('strong',null, carbsTrain? Math.round(carbsTrain): '—'),' g/day'),
+              React.createElement('li',null,'Carbs (Rest): ', React.createElement('strong',null, carbsRest? Math.round(carbsRest): '—'),' g/day')
+            ),
+            React.createElement('p',{className:'small'},'Tip: These targets auto-fill the Tracker’s Protein/Carbs/Fats (training day). You can manually tweak any week.')
+          )
+        ),
+
+        // ===== Workouts =====
+        tab==='workouts' && React.createElement('div',{className:'wgrid'},
+          splits.map((s,i)=>React.createElement('div',{className:'card',key:i},
+            React.createElement('div',{className:'sessionhead'},
+              React.createElement('h3',{style:{marginTop:0}},s.name, ' ', React.createElement('span',{className:'badge info'},'Week ', currentWeek)),
+              React.createElement('div',null,
+                React.createElement('button',{className:'btn ghost',onClick:()=>{ localStorage.setItem(\`session-\${s.name}-w\${currentWeek}\`,'done'); setTab('workouts'); }},'Mark Done'),
+                React.createElement('button',{className:'btn ghost',style:{marginLeft:6},onClick:()=>{ localStorage.setItem(\`session-\${s.name}-w\${currentWeek}\`,'skipped'); setTab('workouts'); }},'Mark Skipped'),
+                React.createElement('span',{className:'small',style:{marginLeft:8}},'Status: ', (localStorage.getItem(\`session-\${s.name}-w\${currentWeek}\`)||'—'))
+              )
+            ),
+            React.createElement('p',{className:'small'}, React.createElement('strong',null,'Warm-up: '), s.warmup),
+            s.items.map((it,j)=>React.createElement(ExerciseCard,{ex:it, idx:i+'-'+j, restDefault:s.rest, week:currentWeek, key:j})),
+            React.createElement('p',{className:'small'}, React.createElement('strong',null,'Notes: '), s.notes)
+          ))
+        ),
+
+        // ===== Schedule =====
+        tab==='schedule' && React.createElement('div',{className:'card'},
+          React.createElement('h2',{style:{marginTop:0}},'Weekly Schedule (PPL / Rest)'),
+          React.createElement('table',{className:'schedule'},
+            React.createElement('thead',null,React.createElement('tr',null,React.createElement('th',null,'Day'),React.createElement('th',null,'Workout'),React.createElement('th',null,'Cardio'),React.createElement('th',null,'Meals'))),
+            React.createElement('tbody',null, [{d:'Mon',w:'Push (Strength)',c:'Optional 20 min incline walk',m:'Day 1 (High Protein / Moderate Carb)'},{d:'Tue',w:'Pull (Strength)',c:'30–35 min steady-state',m:'Day 1 (High Protein / Moderate Carb)'},{d:'Wed',w:'Legs (Strength)',c:'Rest',m:'Day 3 (High Protein / Higher Carb)'},{d:'Thu',w:'Rest',c:'30 min brisk walk/cycling',m:'Day 2 (High Protein / Low Carb)'},{d:'Fri',w:'Push (Hypertrophy)',c:'Optional 20 min finisher',m:'Day 1 (High Protein / Moderate Carb)'},{d:'Sat',w:'Pull (Hypertrophy)',c:'HIIT 15 min intervals',m:'Day 1 (High Protein / Moderate Carb)'},{d:'Sun',w:'Legs (Hypertrophy)',c:'35–40 min steady-state',m:'Day 3 (High Protein / Higher Carb)'}].map((s,i)=>React.createElement('tr',{key:i},React.createElement('td',null,s.d),React.createElement('td',null,s.w),React.createElement('td',null,s.c),React.createElement('td',null,s.m))))
+          )
+        ),
+
+        // ===== Meals =====
+        tab==='meals' && React.createElement('div',{className:'grid'},
+          meals.map((m,i)=>React.createElement('div',{className:'card',key:i},
+            React.createElement('h3',{style:{marginTop:0}},m.plan),
+            React.createElement('ul',{className:'small'}, m.items.map((it,j)=>React.createElement('li',{key:j},it)))
+          ))
+        ),
+
+        // ===== Plan =====
+        tab==='plan' && React.createElement('div',{className:'grid'}, [{name:'Weeks 1–4 (Kickstart)',details:['PPL/Rest rotation. Strength 6–10 reps; hypertrophy 10–15.','Cardio: 2× steady (30–35 min) + 1× HIIT (15 min).','Nutrition: high protein; carbs around training (~2300 kcal avg).']},{name:'Weeks 5–8 (Acceleration)',details:['Add 1 accessory set for smaller muscles.','Cardio: 3× steady (35–40 min) + 1× HIIT optional.','Nutrition: ~2100 kcal avg; carb cycle.']},{name:'Weeks 9–12 (Dial-in)',details:['Quality reps; maintain strength.','Cardio: 4× steady (35–45 min) + finishers on 2–3 days.','Nutrition: ~2000 kcal avg; weekly re-feed (+500 kcal).']}].map((p,i)=>React.createElement('div',{className:'card',key:i},React.createElement('h3',{style:{marginTop:0}},p.name),React.createElement('ul',{className:'small'},p.details.map((d,j)=>(React.createElement('li',{key:j},d))))))
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
   </script>
 
   <!-- Service worker registration (required for “Install” + offline) -->
